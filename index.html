@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>穴埋め問題作成メーカー</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* カスタムスタイル */
+        .word-token {
+            cursor: pointer;
+            border-radius: 3px;
+            padding: 2px 0px; 
+            transition: background-color 0.1s ease;
+            /* 変更点: inline-blockからinlineに変更し、原文の改行を有効化 */
+            display: inline; 
+            white-space: pre-wrap; /* 改行やスペースを維持 */
+            margin: 0;
+            border: 1px solid transparent;
+            user-select: none; 
+            line-height: 1.8; /* 行間を確保 */
+            box-decoration-break: clone;
+            -webkit-box-decoration-break: clone;
+        }
+        .word-token:hover {
+            background-color: #e0f2fe; /* blue-100 */
+            outline: 1px solid #7dd3fc; /* borderの代わりにoutlineを使用 */
+            z-index: 10;
+            position: relative;
+        }
+        /* 選択された状態 */
+        .word-token.masked {
+            background-color: #ef4444; /* red-500 */
+            color: white;
+            font-weight: bold;
+            outline: 1px solid #b91c1c;
+        }
+        
+        /* 印刷時設定 */
+        @media print {
+            .no-print {
+                display: none;
+            }
+            .print-area {
+                display: block;
+            }
+        }
+
+        /* アニメーション */
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen font-sans" onmouseup="endDrag()">
+
+    <!-- ヘッダー -->
+    <header class="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-xl font-bold text-slate-700">
+                <i class="fa-solid fa-file-pen text-blue-500 mr-2"></i>穴埋め問題作成メーカー
+            </h1>
+            <div class="text-sm text-slate-500 hidden sm:block">
+                文章・プログラミングコード対応
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 py-8 space-y-8">
+
+        <!-- STEP 1: 原文入力 -->
+        <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <div class="flex items-center mb-4">
+                <span class="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-1 rounded mr-3">STEP 1</span>
+                <h2 class="text-lg font-bold text-slate-800">原文を入力</h2>
+            </div>
+            
+            <textarea id="inputText" 
+                class="w-full h-48 p-4 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors text-base leading-relaxed font-mono"
+                placeholder="ここに文章やソースコードを貼り付けてください...&#13;&#10;(例)&#13;&#10;def greet(name):&#13;&#10;    print(f'Hello, {name}')&#13;&#10;&#13;&#10;greet('World')">def calculate_area(radius):
+    pi = 3.14
+    area = pi * (radius ** 2)
+    return area
+
+print(calculate_area(5))</textarea>
+            
+            <div class="mt-4 flex justify-end">
+                <button onclick="analyzeText()" 
+                    class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow transition-colors flex items-center">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-2"></i> 解析して作成開始
+                </button>
+            </div>
+        </section>
+
+        <!-- STEP 2: 編集エリア (初期状態は非表示) -->
+        <section id="editSection" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-6 animate-fade-in">
+            <div class="flex flex-col gap-4 mb-4 pb-4 border-b border-slate-100">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <div class="flex items-center">
+                        <span class="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-1 rounded mr-3">STEP 2</span>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-800">隠したい単語を選択</h2>
+                        </div>
+                    </div>
+                    <!-- プログラミングモード切り替えスイッチ -->
+                    <label class="flex items-center cursor-pointer bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition">
+                        <input type="checkbox" id="optMonospace" class="mr-2 accent-blue-600 w-4 h-4" onchange="toggleMonospace()">
+                        <span class="text-sm font-bold text-slate-700"><i class="fa-solid fa-code mr-1"></i>プログラミングモード（等幅）</span>
+                    </label>
+                </div>
+
+                <p class="text-xs text-slate-500">
+                    <i class="fa-solid fa-hand-pointer mr-1"></i>クリックまたはドラッグで選択。<span class="text-red-500 font-bold">連続選択は自動結合されます。</span>
+                </p>
+                
+                <!-- オプション設定エリア -->
+                <div class="bg-slate-50 p-4 rounded-lg grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    
+                    <!-- 左側設定群 -->
+                    <div class="space-y-3">
+                        <div class="flex items-center">
+                            <label class="font-bold text-slate-600 w-24">括弧の種類:</label>
+                            <select id="optBracket" class="border-slate-300 rounded px-2 py-1 flex-grow" onchange="updateOutput()">
+                                <option value="parentheses">（　） 丸括弧</option>
+                                <option value="brackets">[　] 角括弧</option>
+                                <option value="lenticular">【　】 隅付き括弧</option>
+                                <option value="angle">＜　＞ 山括弧</option>
+                                <option value="double">『　』 二重鍵括弧</option>
+                                <option value="none">なし</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center">
+                            <label class="font-bold text-slate-600 w-24">中身の表記:</label>
+                            <select id="optContent" class="border-slate-300 rounded px-2 py-1 flex-grow" onchange="updateOutput()">
+                                <option value="number">1, 2, 3 ...</option>
+                                <option value="alpha_upper">A, B, C ...</option>
+                                <option value="alpha_lower">a, b, c ...</option>
+                                <option value="katakana">ア, イ, ウ ...</option>
+                                <option value="hiragana">あ, い, う ...</option>
+                                <option value="empty">空欄 (番号なし)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 右側設定群 -->
+                    <div class="space-y-3 md:border-l md:border-slate-200 md:pl-4">
+                        <label class="flex items-center cursor-pointer hover:text-blue-600">
+                            <input type="checkbox" id="optShuffle" class="mr-2 accent-blue-600 w-4 h-4" onchange="updateOutput()">
+                            <span class="font-bold">語群をシャッフルする</span>
+                        </label>
+                        <div class="text-xs text-slate-500 ml-6">
+                            ※「番号なし」の場合は語群が順不同になります。
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- 編集用コンテナ: whitespace-pre-wrap を追加して改行を反映 -->
+            <div id="editorContainer" class="p-4 border-2 border-dashed border-blue-200 rounded-lg bg-blue-50/30 whitespace-pre-wrap leading-loose text-lg min-h-[100px] overflow-x-auto"
+                 onmouseleave="endDrag()">
+                <!-- ここにトークンが生成されます -->
+            </div>
+            
+            <div class="mt-2 text-right">
+                <button onclick="resetMasks()" class="text-sm text-slate-500 hover:text-red-500 underline">
+                    選択をすべて解除
+                </button>
+            </div>
+        </section>
+
+        <!-- STEP 3: 出力結果 (初期状態は非表示) -->
+        <section id="outputSection" class="hidden grid grid-cols-1 md:grid-cols-2 gap-6 animate-fade-in">
+            
+            <!-- 左側: 問題文 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-bold text-slate-700 flex items-center">
+                        <i class="fa-regular fa-file-lines mr-2 text-slate-400"></i> 問題文
+                    </h3>
+                    <button onclick="copyToClipboard('outputProblem')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1 rounded transition">
+                        <i class="fa-regular fa-copy mr-1"></i> コピー
+                    </button>
+                </div>
+                <textarea id="outputProblem" readonly class="w-full flex-grow p-3 bg-slate-50 border border-slate-200 rounded-lg font-mono text-sm resize-none h-64 focus:outline-none whitespace-pre"></textarea>
+            </div>
+
+            <!-- 右側: 解答・語群 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-bold text-slate-700 flex items-center">
+                        <i class="fa-solid fa-list-check mr-2 text-slate-400"></i> 解答・語群
+                    </h3>
+                    <button onclick="copyToClipboard('outputAnswer')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1 rounded transition">
+                        <i class="fa-regular fa-copy mr-1"></i> コピー
+                    </button>
+                </div>
+                <textarea id="outputAnswer" readonly class="w-full flex-grow p-3 bg-slate-50 border border-slate-200 rounded-lg font-mono text-sm resize-none h-64 focus:outline-none"></textarea>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-slate-800 text-white px-4 py-2 rounded shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none z-50">
+        クリップボードにコピーしました
+    </div>
+
+    <script>
+        // 状態管理
+        let tokens = []; 
+        let isDragging = false;
+        let dragTargetState = true; 
+
+        /**
+         * テキスト解析とエディタ生成
+         */
+        function analyzeText() {
+            const text = document.getElementById('inputText').value;
+            if (!text.trim()) {
+                showToast("文章を入力してください");
+                return;
+            }
+
+            // Intl.Segmenter で単語分割
+            const segmenter = new Intl.Segmenter('ja-JP', { granularity: 'word' });
+            const segments = segmenter.segment(text);
+            
+            tokens = [];
+            const editorContainer = document.getElementById('editorContainer');
+            editorContainer.innerHTML = '';
+
+            let idCounter = 0;
+
+            for (const seg of segments) {
+                const token = {
+                    id: idCounter++,
+                    text: seg.segment,
+                    isMasked: false,
+                    isNewline: seg.segment.includes('\n')
+                };
+                tokens.push(token);
+
+                const span = document.createElement('span');
+                span.textContent = token.text;
+                span.className = 'word-token';
+                span.dataset.id = token.id;
+                
+                // ドラッグ・クリックイベントの設定
+                span.onmousedown = (e) => startDrag(e, token.id);
+                span.onmouseenter = (e) => onEnterToken(e, token.id);
+
+                editorContainer.appendChild(span);
+            }
+
+            document.getElementById('editSection').classList.remove('hidden');
+            document.getElementById('outputSection').classList.remove('hidden');
+            document.getElementById('editSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+            // プログラミングモード判定（入力がコードっぽいか？簡易判定）
+            if (text.includes('def ') || text.includes('print(') || text.includes('import ') || text.includes('{')) {
+                document.getElementById('optMonospace').checked = true;
+            }
+            toggleMonospace(); // 初期適用
+            updateOutput();
+        }
+
+        /**
+         * プログラミングモード（等幅フォント）切り替え
+         */
+        function toggleMonospace() {
+            const isMono = document.getElementById('optMonospace').checked;
+            const editor = document.getElementById('editorContainer');
+            const outputP = document.getElementById('outputProblem');
+            const outputA = document.getElementById('outputAnswer');
+
+            if (isMono) {
+                // 等幅モード
+                editor.classList.add('font-mono', 'text-base');
+                editor.classList.remove('text-lg');
+                outputP.classList.add('font-mono');
+                outputA.classList.add('font-mono');
+            } else {
+                // 通常モード
+                editor.classList.remove('font-mono', 'text-base');
+                editor.classList.add('text-lg');
+                outputP.classList.remove('font-mono');
+                outputA.classList.remove('font-mono');
+            }
+        }
+
+        /**
+         * ドラッグ操作開始
+         */
+        function startDrag(e, id) {
+            e.preventDefault(); 
+            isDragging = true;
+            
+            const token = tokens.find(t => t.id === id);
+            if (token) {
+                dragTargetState = !token.isMasked;
+                applyMaskState(id, dragTargetState);
+            }
+        }
+
+        /**
+         * ドラッグ中に要素に乗った時
+         */
+        function onEnterToken(e, id) {
+            if (isDragging) {
+                applyMaskState(id, dragTargetState);
+            }
+        }
+
+        function endDrag() {
+            isDragging = false;
+        }
+
+        function applyMaskState(id, state) {
+            const token = tokens.find(t => t.id === id);
+            if (token && token.isMasked !== state) {
+                token.isMasked = state;
+                const el = document.querySelector(`.word-token[data-id="${id}"]`);
+                if (state) {
+                    el.classList.add('masked');
+                } else {
+                    el.classList.remove('masked');
+                }
+                updateOutput();
+            }
+        }
+
+        function resetMasks() {
+            tokens.forEach(t => t.isMasked = false);
+            document.querySelectorAll('.word-token').forEach(el => el.classList.remove('masked'));
+            updateOutput();
+        }
+
+        /**
+         * 選択された形式に応じて文字を取得
+         */
+        function getLabel(index, type) {
+            switch(type) {
+                case 'number': return String(index);
+                case 'alpha_upper': return toAlpha(index, true); 
+                case 'alpha_lower': return toAlpha(index, false); 
+                case 'katakana': return toKana(index, true); 
+                case 'hiragana': return toKana(index, false); 
+                default: return "";
+            }
+        }
+
+        function toAlpha(n, upper) {
+            if (n < 1) return "";
+            if (n > 26) return String(n); 
+            const code = (upper ? 65 : 97) + (n - 1);
+            return String.fromCharCode(code);
+        }
+
+        function toKana(n, isKatakana) {
+            const hira = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん";
+            const kata = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
+            const target = isKatakana ? kata : hira;
+            if (n < 1 || n > target.length) return String(n);
+            return target[n - 1];
+        }
+
+        function getBrackets(type) {
+            switch(type) {
+                case 'parentheses': return ['（', '）'];
+                case 'brackets': return ['[', ']'];
+                case 'lenticular': return ['【', '】'];
+                case 'angle': return ['＜', '＞'];
+                case 'double': return ['『', '』'];
+                case 'none': return ['', ''];
+                default: return ['（', '）'];
+            }
+        }
+
+        /**
+         * 出力テキストの生成
+         */
+        function updateOutput() {
+            const bracketType = document.getElementById('optBracket').value;
+            const contentType = document.getElementById('optContent').value;
+            const isShuffle = document.getElementById('optShuffle').checked;
+            const isMono = document.getElementById('optMonospace').checked;
+
+            const [bStart, bEnd] = getBrackets(bracketType);
+            const isNumbered = (contentType !== 'empty');
+
+            let problemText = "";
+            let answerItems = []; 
+            let maskCounter = 1;
+
+            // ループ処理
+            for (let i = 0; i < tokens.length; i++) {
+                const token = tokens[i];
+
+                if (token.isMasked) {
+                    // 連続結合ロジック
+                    let combinedText = token.text;
+                    let nextIndex = i + 1;
+                    
+                    while (nextIndex < tokens.length && tokens[nextIndex].isMasked) {
+                        combinedText += tokens[nextIndex].text;
+                        nextIndex++;
+                    }
+                    i = nextIndex - 1;
+
+                    if (!combinedText.trim()) {
+                        problemText += combinedText;
+                        continue;
+                    }
+
+                    if (isNumbered) {
+                        const label = getLabel(maskCounter, contentType);
+                        // プログラミングモードの場合、括弧内のスペースは少なめにする調整
+                        let spacer = isMono ? "" : " ";
+                        if (bracketType === 'none') spacer = "  ";
+
+                        problemText += `${bStart}${spacer}${label}${spacer}${bEnd}`;
+                        
+                        answerItems.push({ label: label, text: combinedText, index: maskCounter });
+                        maskCounter++;
+                    } else {
+                        // 空欄の場合
+                        problemText += `${bStart}      ${bEnd}`;
+                        answerItems.push({ label: "", text: combinedText, index: null });
+                    }
+
+                } else {
+                    problemText += token.text;
+                }
+            }
+
+            // 解答・語群生成
+            let answerText = "";
+            let displayItems = [...answerItems];
+
+            if (displayItems.length === 0) {
+                answerText = "（選択された単語はありません）";
+            } else {
+                if (isShuffle) {
+                    for (let i = displayItems.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [displayItems[i], displayItems[j]] = [displayItems[j], displayItems[i]];
+                    }
+                }
+
+                if (isNumbered) {
+                    if (isShuffle) {
+                        const keyList = answerItems.map(item => `${item.label}. ${item.text}`).join('\n');
+                        const wordList = displayItems.map(item => item.text).join(' / ');
+                        answerText = `【模範解答】\n${keyList}\n\n【語群（生徒提示用）】\n${wordList}`;
+                    } else {
+                        const list = answerItems.map(item => `${item.label}. ${item.text}`).join('\n');
+                        answerText = `【解答】\n${list}`;
+                    }
+                } else {
+                    if (isShuffle) {
+                         const list = displayItems.map(item => item.text).join(' / ');
+                         answerText = `【語群（順不同）】\n${list}`;
+                    } else {
+                         const list = answerItems.map(item => item.text).join(', ');
+                         answerText = `【解答（順通り）】\n${list}`;
+                    }
+                }
+            }
+
+            document.getElementById('outputProblem').value = problemText;
+            document.getElementById('outputAnswer').value = answerText;
+        }
+
+        function copyToClipboard(elementId) {
+            const el = document.getElementById(elementId);
+            el.select();
+            document.execCommand('copy');
+            showToast("コピーしました！");
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2000);
+        }
+
+    </script>
+</body>
+</html>
